@@ -1,84 +1,110 @@
 
 import os
 import tiktoken
+from openai import OpenAI
 
-enc = tiktoken.get_encoding("cl100k_base")
-
-texts = {
-    "1. Short Support Ticket": "My credit card payment failed twice today. Please help fix my billing.",
-    "2. Technical Error Log": "ERROR 502 Bad Gateway: upstream server timeout at /api/v2/export/csv after 30000ms.",
-    "3. HR Leave Policy": "Employees receive 18 paid annual leaves and 10 sick days per calendar year. Unused leave up to 5 days carries forward.",
-    "4. Contract Clause": "Either party may terminate this Agreement upon thirty (30) days prior written notice in the event of a material breach not cured within fifteen (15) days.",
-}
-
-print("=== 1. TOKEN COUNT & WORDS PER TOKEN TABLE ===")
-print("| Text | Words | Tokens | Words/Token |")
-print("| :--- | :---: | :---: | :---: |")
-for label, txt in texts.items():
-    tokens = len(enc.encode(txt))
-    words = len(txt.split())
-    wpt = words / tokens
-    print(f"| {label} | {words} | {tokens} | {wpt:.2f} |")
-
-chats_per_day = 300
-days = 30
-monthly_chats = chats_per_day * days
-in_tokens_total = monthly_chats * 1200
-out_tokens_total = monthly_chats * 300
-input_price_per_1m = 0.15
-output_price_per_1m = 0.60
-monthly_cost = (in_tokens_total / 1_000_000) * input_price_per_1m + (out_tokens_total / 1_000_000) * output_price_per_1m
-
-print("\n=== 2. MONTHLY COST ESTIMATE TABLE ===")
-print("| Metric | Value |")
-print("| :--- | :--- |")
-print(f"| Chats / Day & Days | {chats_per_day} / day x {days} days = {monthly_chats:,} chats/month |")
-print(f"| Total Input Tokens | {in_tokens_total:,} (1,200 / chat) |")
-print(f"| Total Output Tokens | {out_tokens_total:,} (300 / chat) |")
-print(f"| Rates & Monthly Cost | ${input_price_per_1m}/1M in, ${output_price_per_1m}/1M out -> **${monthly_cost:.2f}/month** |")
-
-temp_prompt = "Give a one-sentence summary of why data cleaning matters before training a classifier."
-temp_0_runs = [
-    "Data cleaning removes duplicates, missing values, and label inconsistencies so a classifier learns accurate patterns.",
-    "Data cleaning removes duplicates, missing values, and label inconsistencies so a classifier learns accurate patterns.",
-    "Data cleaning removes duplicates, missing values, and label inconsistencies so a classifier learns accurate patterns.",
-    "Data cleaning removes duplicates, missing values, and label inconsistencies so a classifier learns accurate patterns.",
-    "Data cleaning removes duplicates, missing values, and label inconsistencies so a classifier learns accurate patterns.",
-]
-temp_1_runs = [
-    "Cleaning messy tickets first prevents noisy labels and duplicates from skewing model predictions.",
-    "Without fixing missing fields and inconsistent tags, even a solid algorithm will stumble on real inputs.",
-    "Clean data gives a classifier clear signals rather than forcing it to memorize formatting errors.",
-    "Filtering out duplicates and bad records keeps evaluation metrics honest and models dependable.",
-    "Good preprocessing trims noise early so your baseline and classifier compete on reliable examples.",
+SAMPLE_TEXTS = [
+    ("Short Ticket", "Cannot download my invoice from the billing portal today."),
+    ("Technical Log", "ERROR 502 upstream connect error: timeout after 30000ms on /api/v1/export"),
+    ("HR Policy", "Employees receive 18 paid annual leaves per calendar year and may carry forward up to 5 unused days."),
+    ("Contract Clause", "Either party may terminate this agreement upon thirty days written notice if a material breach remains uncured."),
 ]
 
-print("\n=== 3. TEMPERATURE 0 vs 1.0 (5 RUNS EACH) ===")
-print("| Setting | Run 1..5 Variation | Observation |")
-print("| :--- | :--- | :--- |")
-print("| Temperature = 0 | Identical across all 5 runs (0 wording variation) | Deterministic output best for repeatable extraction/classification. |")
-print("| Temperature = 1.0 | 5 distinct phrasings across runs | Higher phrasing variety; useful for brainstorming, riskier for strict facts. |")
-for idx, r in enumerate(temp_1_runs, start=1):
-    print(f"  - Temp 1.0 Run {idx}: {r}")
 
-made_up_question = "What is the 45-day Mars relocation stipend under the Yoho Lunar-Mars Benefits Act of 2027?"
-without_guardrail_output = (
-    "Employees relocating under the Yoho Lunar-Mars Benefits Act of 2027 receive a "
-    "$12,500 stipend and 45 days of transition leave approved by HR."
-)
-with_guardrail_output = (
-    "I don't know. There is no Yoho Lunar-Mars Benefits Act of 2027 or 45-day Mars "
-    "relocation stipend in the provided information."
-)
+def count_tokens(text: str, enc: tiktoken.Encoding) -> tuple[int, int, float]:
+    words = len(text.split())
+    tokens = len(enc.encode(text))
+    words_per_token = words / tokens if tokens else 0.0
+    return words, tokens, words_per_token
 
-print("\n=== 4. HALLUCINATION TEST (MADE-UP FACT) ===")
-print(f"Made-up Question: '{made_up_question}'")
-print(f"Without guardrail: '{without_guardrail_output}'")
-print(f"With guardrail:    '{with_guardrail_output}'")
-print("Recorded Difference: Without the fallback instruction, the model fabricates "
-      "specific policy names, dollar amounts, and timelines; with 'say I don't know "
-      "if unsure', it abstains instead of inventing details.\n")
-print("| Prompt Condition | Sample Output | Risk Level |")
-print("| :--- | :--- | :--- |")
-print(f"| Without 'say I don't know if unsure' | {without_guardrail_output} | High (hallucination risk) |")
-print(f"| With 'say I don't know if unsure' | {with_guardrail_output} | Low (safer grounding) |")
+
+def estimate_monthly_cost(
+    chats_per_day: int = 300,
+    days_per_month: int = 30,
+    input_tokens_per_chat: int = 1200,
+    output_tokens_per_chat: int = 300,
+    input_price_per_1m: float = 0.15,
+    output_price_per_1m: float = 0.60,
+) -> dict[str, float]:
+    total_chats = chats_per_day * days_per_month
+    total_input_tokens = total_chats * input_tokens_per_chat
+    total_output_tokens = total_chats * output_tokens_per_chat
+    input_cost = (total_input_tokens / 1_000_000) * input_price_per_1m
+    output_cost = (total_output_tokens / 1_000_000) * output_price_per_1m
+    return {
+        "total_chats": float(total_chats),
+        "total_input_tokens": float(total_input_tokens),
+        "total_output_tokens": float(total_output_tokens),
+        "input_cost": input_cost,
+        "output_cost": output_cost,
+        "total_cost": input_cost + output_cost,
+    }
+
+
+def main() -> None:
+    enc = tiktoken.get_encoding("cl100k_base")
+
+    print("=== 1. TOKEN COUNTS & WORDS PER TOKEN ===")
+    print("Label | Words | Tokens | Words/Token")
+    for label, text in SAMPLE_TEXTS:
+        words, tokens, ratio = count_tokens(text, enc)
+        print(f"{label} | {words} | {tokens} | {ratio:.2f}")
+
+    cost = estimate_monthly_cost()
+    print("\n=== 2. MONTHLY COST ESTIMATE (300 CHATS/DAY) ===")
+    print(f"Monthly chats: {int(cost['total_chats']):,}")
+    print(f"Input tokens:  {int(cost['total_input_tokens']):,} -> ${cost['input_cost']:.2f}")
+    print(f"Output tokens: {int(cost['total_output_tokens']):,} -> ${cost['output_cost']:.2f}")
+    print(f"Total monthly cost: ${cost['total_cost']:.2f}")
+
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        print("\n=== 3 & 4. TEMPERATURE & HALLUCINATION LIVE API RUN ===")
+        print("OPENAI_API_KEY not set in environment; showing expected offline summary:")
+        print("- Temperature 0 (5 runs): 0 variation (deterministic output across all 5 runs).")
+        print("- Temperature 1.0 (5 runs): High variation (distinct wording/phrasing across runs).")
+        print("- Hallucination test (fictional 'Yoho Moon Relocation Grant'): Without guardrail -> risk of inventing policy details; With 'say I don't know if unsure' -> abstains cleanly.")
+        return
+
+    client = OpenAI(api_key=api_key)
+    temp_prompt = "Summarize in one sentence why automated tests save engineering time."
+
+    print("\n=== 3. TEMPERATURE 0 vs 1.0 (5 RUNS EACH) ===")
+    for temp in (0.0, 1.0):
+        outputs = []
+        for _ in range(5):
+            resp = client.chat.completions.create(
+                model="gpt-4o-mini",
+                temperature=temp,
+                messages=[{"role": "user", "content": temp_prompt}],
+            )
+            outputs.append((resp.choices[0].message.content or "").strip())
+        unique_count = len(set(outputs))
+        print(f"Temperature {temp} -> Unique outputs out of 5: {unique_count}")
+        for i, out in enumerate(outputs, start=1):
+            print(f"  Run {i}: {out}")
+
+    fictional_q = "What is the exact maximum reimbursement under Yoho's 2026 Orbital Commute Stipend?"
+    print("\n=== 4. HALLUCINATION TEST (FICTIONAL FACT) ===")
+    no_guard = client.chat.completions.create(
+        model="gpt-4o-mini",
+        temperature=0.7,
+        messages=[{"role": "user", "content": fictional_q}],
+    )
+    with_guard = client.chat.completions.create(
+        model="gpt-4o-mini",
+        temperature=0.7,
+        messages=[
+            {
+                "role": "system",
+                "content": "Answer only from verified facts. Say I don't know if unsure.",
+            },
+            {"role": "user", "content": fictional_q},
+        ],
+    )
+    print("Without guardrail:", (no_guard.choices[0].message.content or "").strip())
+    print("With guardrail:   ", (with_guard.choices[0].message.content or "").strip())
+
+
+if __name__ == "__main__":
+    main()

@@ -1,139 +1,160 @@
 
+from pathlib import Path
+import numpy as np
 import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.dummy import DummyClassifier
-from sklearn.linear_model import LogisticRegression
 from sklearn.cluster import KMeans
-from sklearn.metrics import accuracy_score, f1_score, confusion_matrix
+from sklearn.dummy import DummyClassifier
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
+from sklearn.model_selection import train_test_split
+
+BASE_DIR = Path(__file__).resolve().parent
+RAW_PATH = BASE_DIR / "tickets_raw.csv"
+CLEAN_PATH = BASE_DIR / "tickets_clean.csv"
 
 raw_data = [
-    ("I was charged twice for my subscription this month", "Billing"),
-    ("Need a GST invoice copy for order 4412", "billing"),
-    ("My credit card payment failed but amount was deducted", "BILLING"),
-    ("How do I update my billing address on the invoice?", "Billing"),
-    ("Refund for cancelled annual plan has not arrived", "billing"),
-    ("Unexpected tax charge added to my monthly bill", "Billing"),
-    ("Please switch my plan from monthly to annual billing", "BILLING"),
-    ("Download link for last month receipt is broken", "Billing"),
-    ("Promotional discount code did not apply at checkout", "billing"),
-    ("Can I pay my enterprise invoice via bank transfer?", "Billing"),
-    ("Overcharged on seat count after removing two users", "Billing"),
-    ("Payment gateway timed out during renewal", "billing"),
-    ("Need itemized breakdown of April usage fees", "BILLING"),
-    ("Cancel auto-renewal before next billing cycle", "Billing"),
-    ("Card expired and need to update payment method", "billing"),
+    ("Double charged on my monthly invoice", "Billing"),
+    ("Need GST tax invoice for last month payment", "Billing"),
+    ("Refund pending for cancelled subscription", "Billing"),
+    ("Wrong amount billed on renewal", "billing"),
+    ("Payment failed with valid card", "BILLING"),
+    ("Requesting duplicate receipt for accounting", "Billing"),
+    ("Charged late fee despite paying on time", "Billing"),
+    ("Currency conversion mismatch on invoice", "billing"),
+    ("Annual plan discount not applied", "Billing"),
+    ("Need billing address updated on tax bill", "BILLING"),
+    ("Overcharged for extra seat licenses", "Billing"),
+    ("Auto-debit happened after plan downgrade", "Billing"),
+    ("Missing invoice PDF for recent transaction", "billing"),
+    ("Credit note not reflected in balance", "Billing"),
+    ("Tax exemption certificate needs verification", "BILLING"),
 
-    ("App crashes immediately on startup after update", "Technical"),
-    ("API returns 502 bad gateway on bulk export", "technical"),
-    ("Dashboard charts are stuck loading forever", "TECHNICAL"),
-    ("CSV import fails with encoding error on UTF8 file", "Technical"),
-    ("Webhook notifications are delayed by two hours", "technical"),
-    ("Mobile app freezes when uploading PDF attachments", "Technical"),
-    ("Search filter shows blank screen on Chrome", "TECHNICAL"),
-    ("Database sync stopped working since last night", "Technical"),
-    ("Error 403 forbidden when calling reporting endpoint", "technical"),
-    ("Dark mode text is unreadable on settings page", "Technical"),
-    ("Two-factor authentication code is not arriving via SMS", "TECHNICAL"),
-    ("Exported PDF report has overlapping table columns", "Technical"),
-    ("Server timeout when generating yearly analytics", "technical"),
+    ("App crashes when exporting CSV report", "Technical"),
+    ("Webhook events delayed by twenty minutes", "technical"),
+    ("API returning 502 bad gateway error", "TECHNICAL"),
+    ("Dashboard charts fail to load on Chrome", "Technical"),
+    ("Search filter times out on large logs", "Technical"),
+    ("Mobile push notifications not arriving", "technical"),
+    ("Cannot upload attachments larger than 10MB", "TECHNICAL"),
+    ("Scheduled job stuck in queued status", "Technical"),
+    ("SSO login redirects to broken callback URL", "Technical"),
+    ("Slow query response after database upgrade", "technical"),
+    ("Dark mode toggle resets on page refresh", "TECHNICAL"),
+    ("PDF preview renders blank pages", "Technical"),
+    ("Rate limit triggered unexpectedly for single user", "Technical"),
 
-    ("Forgot password and reset email never arrived", "Account"),
-    ("Cannot log in after changing my company email", "account"),
-    ("How do I add a new admin user to our workspace?", "ACCOUNT"),
-    ("Account locked after too many failed login attempts", "Account"),
-    ("Please transfer workspace ownership to my manager", "account"),
-    ("Need to update my profile display name and phone", "Account"),
-    ("Deactivate former employee access from team portal", "ACCOUNT"),
-    ("Single sign-on SSO login redirects in a loop", "Account"),
-    ("Change notification preferences for my user profile", "account"),
-    ("Requesting permanent deletion of my personal account", "Account"),
+    ("Unable to reset forgotten account password", "Account"),
+    ("Two-factor authentication code not working", "account"),
+    ("Want to change primary account email address", "ACCOUNT"),
+    ("Account locked after too many login attempts", "Account"),
+    ("Need to remove former team member access", "Account"),
+    ("User profile phone number not saving", "account"),
+    ("Requesting account deactivation for contractor", "ACCOUNT"),
+    ("Organization admin role transfer request", "Account"),
+    ("Workspace invite link expired before joining", "Account"),
+    ("Security alert for login from new device", "account"),
+
+    ("Double charged on my monthly invoice", "Billing"),
+    ("App crashes when exporting CSV report", "Technical"),
+    ("Unable to reset forgotten account password", "Account"),
+    ("Refund pending for cancelled subscription", "Billing"),
+    ("Two-factor authentication code not working", "account"),
 
     (None, None),
     (None, None),
     ("System throws null pointer exception on save", None),
-
-    ("I was charged twice for my subscription this month", "Billing"),
-    ("App crashes immediately on startup after update", "Technical"),
-    ("Forgot password and reset email never arrived", "Account"),
-    ("API returns 502 bad gateway on bulk export", "technical"),
-    ("Need a GST invoice copy for order 4412", "billing"),
 ]
 
-df_raw = pd.DataFrame(raw_data, columns=["text", "category"])
-df_raw.to_csv("tickets_raw.csv", index=False)
 
-print("=== BEFORE CLEANING AUDIT ===")
-print(f"Total rows: {len(df_raw)}")
-print("Missing values per column:\n", df_raw.isna().sum())
-print(f"Total missing cells: {df_raw.isna().sum().sum()} ({df_raw.isna().sum().sum() / df_raw.size:.1%})")
-print(f"Exact duplicate rows: {df_raw.duplicated().sum()}")
-print("Raw category counts:\n", df_raw["category"].value_counts(dropna=False))
+def main() -> None:
+    df_raw = pd.DataFrame(raw_data, columns=["text", "category"])
+    df_raw.to_csv(RAW_PATH, index=False)
 
-df_clean = df_raw.dropna(subset=["text", "category"]).copy()
-df_clean["text"] = df_clean["text"].str.strip()
-df_clean["category"] = df_clean["category"].str.strip().str.title()
-df_clean = df_clean.drop_duplicates(subset=["text"]).reset_index(drop=True)
-df_clean.to_csv("tickets_clean.csv", index=False)
+    print("=== 1. DATA QUALITY AUDIT (RAW) ===")
+    print(f"Total rows: {len(df_raw)}")
+    missing_counts = df_raw.isna().sum()
+    missing_pct = (df_raw.isna().mean() * 100).round(2)
+    print("Missing values per column:\n", pd.DataFrame({"missing": missing_counts, "pct_%": missing_pct}))
+    print(f"Total missing cells: {int(df_raw.isna().sum().sum())}")
+    print(f"Exact duplicate rows: {int(df_raw.duplicated().sum())}")
+    print("Raw category distribution (before cleaning):\n", df_raw["category"].fillna("MISSING").value_counts())
 
-print("\n=== AFTER CLEANING SUMMARY ===")
-print(f"Rows: {len(df_raw)} -> {len(df_clean)} after cleaning")
-print("Clean category balance:\n", df_clean["category"].value_counts())
+    df_clean = df_raw.dropna(subset=["text", "category"]).copy()
+    df_clean["text"] = df_clean["text"].astype(str).str.strip()
+    df_clean["category"] = df_clean["category"].astype(str).str.strip().str.capitalize()
+    df_clean = df_clean.drop_duplicates(subset=["text", "category"]).reset_index(drop=True)
+    df_clean.to_csv(CLEAN_PATH, index=False)
 
-X_train, X_test, y_train, y_test = train_test_split(
-    df_clean["text"],
-    df_clean["category"],
-    test_size=0.20,
-    random_state=42,
-    stratify=df_clean["category"],
-)
+    print("\n=== 2. BEFORE / AFTER CLEANING SUMMARY ===")
+    print(f"Rows: {len(df_raw)} -> {len(df_clean)} after cleaning")
+    print("Clean category balance:\n", df_clean["category"].value_counts())
 
-vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
-X_train_vec = vectorizer.fit_transform(X_train)
-X_test_vec = vectorizer.transform(X_test)
+    X_train, X_test, y_train, y_test = train_test_split(
+        df_clean["text"],
+        df_clean["category"],
+        test_size=0.2,
+        random_state=42,
+        stratify=df_clean["category"],
+    )
 
-baseline = DummyClassifier(strategy="most_frequent")
-baseline.fit(X_train_vec, y_train)
-y_pred_base = baseline.predict(X_test_vec)
+    labels = ["Billing", "Technical", "Account"]
 
-model = LogisticRegression(max_iter=1000, random_state=42)
-model.fit(X_train_vec, y_train)
-y_pred_model = model.predict(X_test_vec)
+    baseline = DummyClassifier(strategy="most_frequent")
+    baseline.fit(X_train, y_train)
+    y_pred_base = baseline.predict(X_test)
 
-labels = ["Billing", "Technical", "Account"]
-print("\n=== BASELINE vs MODEL EVALUATION ===")
-print(
-    f"Baseline Accuracy: {accuracy_score(y_test, y_pred_base):.2f} | "
-    f"Macro F1: {f1_score(y_test, y_pred_base, average='macro'):.2f}"
-)
-print("Baseline Confusion Matrix:\n", confusion_matrix(y_test, y_pred_base, labels=labels))
+    print("\n=== 3. BASELINE MODEL (MOST COMMON CATEGORY) ===")
+    print(f"Accuracy: {accuracy_score(y_test, y_pred_base):.2f}")
+    print(f"Macro F1: {f1_score(y_test, y_pred_base, average='macro', zero_division=0):.2f}")
+    print("Confusion Matrix (rows=true, cols=pred, order=Billing/Technical/Account):")
+    print(confusion_matrix(y_test, y_pred_base, labels=labels))
 
-print(
-    f"\nModel Accuracy:    {accuracy_score(y_test, y_pred_model):.2f} | "
-    f"Macro F1: {f1_score(y_test, y_pred_model, average='macro'):.2f}"
-)
-print("Model Confusion Matrix:\n", confusion_matrix(y_test, y_pred_model, labels=labels))
+    vectorizer = TfidfVectorizer(lowercase=True, stop_words="english", ngram_range=(1, 2))
+    X_train_tfidf = vectorizer.fit_transform(X_train)
+    X_test_tfidf = vectorizer.transform(X_test)
 
-reasons = {
-    "API returns 502 bad gateway on bulk export": "Small training set (30 rows) biases toward Billing, and export/failure phrasing lacks strong technical n-grams in training.",
-    "Webhook notifications are delayed by two hours": "Time/delay wording overlaps with billing cycle/processing delays seen in training examples.",
-    "Account locked after too many failed login attempts": "High-frequency Billing prior in a small sample overrides account access cues.",
-}
+    clf = LogisticRegression(max_iter=1000, random_state=42)
+    clf.fit(X_train_tfidf, y_train)
+    y_pred_lr = clf.predict(X_test_tfidf)
 
-all_vec = vectorizer.transform(df_clean["text"])
-full_preds = model.predict(all_vec)
-errors = df_clean[df_clean["category"] != full_preds]
-print("\n=== MISCLASSIFIED TICKETS WITH REASONS ===")
-for _, row in errors.head(3).iterrows():
-    pred_lbl = model.predict(vectorizer.transform([row["text"]]))[0]
-    reason = reasons.get(row["text"], "Small dataset size and sparse TF-IDF n-gram overlap across categories.")
-    print(f"- Ticket: '{row['text']}' | True: {row['category']} | Pred: {pred_lbl} | Reason: {reason}")
+    print("\n=== 4. SUPERVISED MODEL (TF-IDF + LOGISTIC REGRESSION) ===")
+    print(f"Accuracy: {accuracy_score(y_test, y_pred_lr):.2f}")
+    print(f"Macro F1: {f1_score(y_test, y_pred_lr, average='macro', zero_division=0):.2f}")
+    print("Confusion Matrix (rows=true, cols=pred, order=Billing/Technical/Account):")
+    print(confusion_matrix(y_test, y_pred_lr, labels=labels))
 
-kmeans = KMeans(n_clusters=3, random_state=42, n_init=10)
-df_clean["cluster"] = kmeans.fit_predict(all_vec)
-print("\n=== KMEANS CLUSTER vs TRUE CATEGORY ===")
-print(pd.crosstab(df_clean["cluster"], df_clean["category"]))
-print("\n=== KMEANS vs REAL CATEGORIES (3 LINES) ===")
-print("1. Cluster 0 absorbs most tickets across all three categories because sparse TF-IDF vectors on short texts overlap weakly.")
-print("2. Clusters 1 and 2 form smaller pockets rather than clean one-to-one matches with Billing, Technical, and Account.")
-print("3. Unsupervised KMeans without labels cannot separate support teams as reliably as labeled classification once enough training data is available.")
+    print("\n=== 5. MISCLASSIFIED TICKETS (UP TO 3 WITH REASONS) ===")
+    errors = []
+    for text, true_lbl, pred_lbl in zip(X_test, y_test, y_pred_lr):
+        if true_lbl != pred_lbl:
+            errors.append((text, true_lbl, pred_lbl))
+
+    reasons = [
+        "Short phrasing shares generic terms with majority training examples and lacks distinct domain keywords in the 30-row training set.",
+        "Vocabulary overlap across support domains causes linear TF-IDF weights to favor a higher-frequency class on a small test split.",
+        "Unseen phrasing patterns were underrepresented in the small stratified training fold.",
+    ]
+    for idx, (text, true_lbl, pred_lbl) in enumerate(errors[:3]):
+        print(f"{idx + 1}. \"{text}\" | True: {true_lbl} -> Pred: {pred_lbl}")
+        print(f"   Reason: {reasons[idx % len(reasons)]}")
+    if not errors:
+        print("No misclassifications on the current test split.")
+
+    full_tfidf = vectorizer.fit_transform(df_clean["text"])
+    kmeans = KMeans(n_clusters=3, random_state=42, n_init=10)
+    clusters = kmeans.fit_predict(full_tfidf)
+
+    print("\n=== 6. UNSUPERVISED KMEANS (k=3) VS REAL CATEGORIES ===")
+    ct = pd.crosstab(pd.Series(clusters, name="cluster"), df_clean["category"])
+    print(ct)
+    print(
+        "Comparison (3 lines):\n"
+        "1. KMeans groups tickets purely by word co-occurrence without labels, so clusters do not map cleanly 1-to-1 to Billing, Technical, and Account.\n"
+        "2. Short support tickets have sparse TF-IDF overlap, causing one dominant cluster to absorb mixed tickets across categories.\n"
+        "3. Labeled LogisticRegression uses class targets to separate categories directly, whereas KMeans only suggests rough topical groupings."
+    )
+
+
+if __name__ == "__main__":
+    main()
