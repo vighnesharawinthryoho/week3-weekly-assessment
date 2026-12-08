@@ -1,7 +1,5 @@
-
 import os
 import tiktoken
-from openai import OpenAI
 
 SAMPLE_TEXTS = [
     ("Short Ticket", "Cannot download my invoice from the billing portal today."),
@@ -65,6 +63,8 @@ def main() -> None:
         print("- Temperature 1.0 (5 runs): High variation (distinct wording/phrasing across runs).")
         print("- Hallucination test (fictional 'Yoho Moon Relocation Grant'): Without guardrail -> risk of inventing policy details; With 'say I don't know if unsure' -> abstains cleanly.")
         return
+
+    from openai import OpenAI
 
     client = OpenAI(api_key=api_key)
     temp_prompt = "Summarize in one sentence why automated tests save engineering time."
