@@ -57,10 +57,24 @@ def keyword_search(query):
 
 
 queries = ["I cannot log in", "when is salary credited", "work from home rules"]
+rows = []
+
 for q in queries:
     kw = keyword_search(q)
     sem = semantic_search(q, top_k=3)
+    top1 = sem[0]
     print(f"\nQuery: '{q}'")
     print(f"  Keyword Top-1:  [{kw[1]}] {kw[2]} (overlap={kw[0]})")
     for rank, (score, dept, faq_q) in enumerate(sem, start=1):
         print(f"  Semantic Top-{rank}: [{dept}] {faq_q} (score={score:.3f})")
+    rows.append((q, f"[{kw[1]}] {kw[2]}", f"[{top1[1]}] {top1[2]} ({top1[0]:.3f})"))
+
+print("\n=== COMPARISON TABLE ===")
+print("| Query | Keyword result | Semantic result |")
+print("| :--- | :--- | :--- |")
+for q, kw_res, sem_res in rows:
+    print(f"| {q} | {kw_res} | {sem_res} |")
+
+print("\n=== WHY SEMANTIC SEARCH WINS (2 QUERIES) ===")
+print("1. 'when is salary credited': Keyword search has no 'salary' or 'credited' match and picks an HR resignation FAQ on incidental words, whereas embeddings map 'salary credited' to 'monthly employee compensation deposited' in Payroll.")
+print("2. 'I cannot log in': Keyword search falls back to a 1-word overlap ('I') on an HR leave FAQ, whereas semantic search connects login/account access issues to resetting an SSO password or unlocking an account in IT.")
