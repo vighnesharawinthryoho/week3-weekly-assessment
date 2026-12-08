@@ -37,9 +37,9 @@ Deactivate former employee access from team portal,ACCOUNT
 Single sign-on SSO login redirects in a loop,Account
 Change notification preferences for my user profile,account
 Requesting permanent deletion of my personal account,Account
-,Billing
-System throws null pointer exception on save,
 ,
+,
+System throws null pointer exception on save,
 I was charged twice for my subscription this month,Billing
 App crashes immediately on startup after update,Technical
 Forgot password and reset email never arrived,Account
