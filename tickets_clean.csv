@@ -1,0 +1,39 @@
+text,category
+I was charged twice for my subscription this month,Billing
+Need a GST invoice copy for order 4412,Billing
+My credit card payment failed but amount was deducted,Billing
+How do I update my billing address on the invoice?,Billing
+Refund for cancelled annual plan has not arrived,Billing
+Unexpected tax charge added to my monthly bill,Billing
+Please switch my plan from monthly to annual billing,Billing
+Download link for last month receipt is broken,Billing
+Promotional discount code did not apply at checkout,Billing
+Can I pay my enterprise invoice via bank transfer?,Billing
+Overcharged on seat count after removing two users,Billing
+Payment gateway timed out during renewal,Billing
+Need itemized breakdown of April usage fees,Billing
+Cancel auto-renewal before next billing cycle,Billing
+Card expired and need to update payment method,Billing
+App crashes immediately on startup after update,Technical
+API returns 502 bad gateway on bulk export,Technical
+Dashboard charts are stuck loading forever,Technical
+CSV import fails with encoding error on UTF8 file,Technical
+Webhook notifications are delayed by two hours,Technical
+Mobile app freezes when uploading PDF attachments,Technical
+Search filter shows blank screen on Chrome,Technical
+Database sync stopped working since last night,Technical
+Error 403 forbidden when calling reporting endpoint,Technical
+Dark mode text is unreadable on settings page,Technical
+Two-factor authentication code is not arriving via SMS,Technical
+Exported PDF report has overlapping table columns,Technical
+Server timeout when generating yearly analytics,Technical
+Forgot password and reset email never arrived,Account
+Cannot log in after changing my company email,Account
+How do I add a new admin user to our workspace?,Account
+Account locked after too many failed login attempts,Account
+Please transfer workspace ownership to my manager,Account
+Need to update my profile display name and phone,Account
+Deactivate former employee access from team portal,Account
+Single sign-on SSO login redirects in a loop,Account
+Change notification preferences for my user profile,Account
+Requesting permanent deletion of my personal account,Account
