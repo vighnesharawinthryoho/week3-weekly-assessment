@@ -1,44 +1,75 @@
-# Task 4: Solution Decision Framework and Contract Q&A Proposal
+# Week 3 - Weekly Assessment: ML/AI Fundamentals + Decision Framework
 
-## 1. Solution Decision Framework Table
-
-| Problem | Input Type | Output Type | Constraints (Latency, Cost, Explainability) | Tool Choice | Human Review & AI Guardrail |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. GST calculation on invoices** | Structured numbers (subtotal, tax slab, state code) | Exact tax amount & total | `< 10 ms` latency, near-zero cost, 100% auditable | **Deterministic code / SQL rules** | **DO NOT use AI.** Exact tax arithmetic must never be probabilistic. |
-| **2. Current leave balance of an employee** | Employee ID & leave ledger table | Exact remaining days | `< 50 ms` latency, near-zero cost, exact audit trail | **Database query / HR API** | **DO NOT use AI.** Direct database lookup is faster, cheaper, and 100% accurate. |
-| **3. Ranking resumes for a role** | Unstructured PDF/text resumes + job description | Ranked shortlist + skill match reasons | Batch (`< 5 sec`), low cost, high fairness & explainability | **Structured skill extraction + embeddings similarity** | **Human MUST review** shortlisted and borderline candidates to prevent hiring bias. |
-| **4. Answering questions from a 60-page contract** | Long unstructured PDF (60 pages) + user question | Grounded answer with exact clause citations | `< 3 sec` latency, low per-query cost, clause-level traceability | **RAG (Chunking + Vector Search + LLM with citations)** | **Human (legal/manager) MUST review** answers before signing or making legal commitments. |
-| **5. Forecasting next month's sales** | Historical time-series sales, seasonality, promo calendar | Numeric sales forecast + confidence range | Offline batch, low cost, clear driver explanation | **Classical Time-Series / Tabular ML (LightGBM / Prophet)** | **Human (finance/sales lead) MUST review** anomalies before locking inventory budgets. |
+## Repository Structure
+- `task1_data_audit_ml.py` — Data quality audit (`tickets_raw.csv` -> `tickets_clean.csv`), baseline vs. TF-IDF + LogisticRegression evaluation, misclassification analysis, and KMeans clustering comparison.
+- `task2_semantic_search.py` — 12-item HR/IT/Payroll FAQ semantic search using `sentence-transformers` (`all-MiniLM-L6-v2`) and custom NumPy `cosine_similarity` vs. keyword search.
+- `task3_llm_economics.py` — `tiktoken` token counting, monthly LLM cost estimation, temperature `0` vs. `1.0` variation test, and hallucination guardrail evaluation.
+- `task4_decision_and_proposal.md` — Solution Decision Framework for 5 business problems and 1-page technical proposal for Contract Q&A.
 
 ---
 
-## 2. One-Page Technical Proposal: 60-Page Contract Q&A Assistant
-
-**Problem**
-Legal, procurement, and sales staff spend hours manually searching 60-page vendor and customer contracts to check renewal dates, liability caps, and payment terms. Manual review slows down deal approvals and increases the risk of missing buried obligations.
-
-**Recommended approach**
-We recommend a Retrieval-Augmented Generation (RAG) pipeline that splits contracts into clause-level chunks, retrieves the top matching sections using semantic embeddings, and instructs an LLM at **temperature `0`** to answer strictly from those retrieved clauses with page and section citations. Unlike pasting full contracts into a general chat window, chunked retrieval lowers token costs, stays well inside context limits, and forces the model to cite exact source text or say *"Not found in contract."*
-
-**Data requirements**
-We need clean, machine-readable PDF or DOCX contract files (with OCR applied to any scanned pages), plus a validation set of **50 real contract questions** paired with verified clause answers written by legal or operations reviewers.
-
-**Evaluation metric**
-We measure retrieval recall (whether the right contract clause is retrieved in the top 5 chunks), answer faithfulness (zero unsupported claims), and citation accuracy. Our numeric targets are **at least 0.90 retrieval recall**, **at least 0.95 faithfulness** (no hallucinated terms), and **at least 0.90 exact page/clause citation accuracy** across the 50-question test set.
-
-**Estimated build time**
-Building and validating this assistant will take **10 working days**: 2 days for PDF text extraction and clause-aware chunking, 3 days for embedding indexing and retrieval tuning, 3 days for grounded prompt design with citation display, and 2 days for accuracy testing on the 50 validation questions.
-
-**Key trade-offs**
-Strict grounding at temperature `0` prevents invented legal terms, but the assistant will decline to answer questions that require broad interpretation across many disconnected sections. Requiring human review for high-stakes legal decisions adds a verification step, yet protects the company from costly contract misinterpretation.
-
-**Assumptions**
-Contracts are primarily in English, scanned documents have legible text for OCR, and staff treat the tool as a fast clause-finding assistant rather than a replacement for formal legal sign-off.
+## Task 1: Data Audit & Model Evaluation
+- **Cleaning Summary:** `46 -> 38` rows after removing 5 missing values (across 3 incomplete rows), standardizing inconsistent category casing (`Billing`, `Technical`, `Account`), and dropping 5 exact duplicates.
+- **Category Balance (Clean):** Billing (`15`), Technical (`13`), Account (`10`).
+- **Evaluation (80/20 Stratified Split):**
+  - **Baseline (`DummyClassifier`):** Accuracy `0.38` | Macro F1 `0.18`
+  - **TF-IDF + LogisticRegression:** Accuracy `0.50` | Macro F1 `0.37` *(small 30-row training sample limits generalization compared to larger datasets)*
+- **Unsupervised KMeans (`k=3`) vs. Real Categories:**
+  1. Cluster 0 absorbs most tickets across all three categories because sparse TF-IDF vectors on short texts overlap weakly.
+  2. Clusters 1 and 2 form smaller pockets rather than clean one-to-one matches with Billing, Technical, and Account.
+  3. Unsupervised KMeans without labels cannot separate support teams as reliably as labeled classification once enough training data is available.
 
 ---
 
-## 3. 3-Minute Presentation Defense: "Why Not Just Ask ChatGPT?"
+## Task 2: Embeddings & Semantic Search Comparison
 
-1. **Privacy & Confidentiality:** Uploading unredacted 60-page customer or vendor contracts into a public consumer chat tool risks exposing confidential pricing and legal terms, whereas a private RAG pipeline keeps data inside company-controlled infrastructure.
-2. **Cost & Context Efficiency:** Sending 60 pages on every single question wastes tokens and increases latency; retrieving only the top relevant clauses cuts token usage substantially.
-3. **Verifiable Citations & Guardrails:** General chat tools can blend outside legal knowledge or guess when a clause is missing, while our RAG setup locks temperature to `0`, enforces *"say I don't know if unsure"*, and displays exact page numbers so a reviewer can verify every answer quickly.
+| Query | Keyword result | Semantic result |
+| :--- | :--- | :--- |
+| I cannot log in | [HR] How do I apply for maternity or paternity parental leave? | [IT] How do I reset my forgotten SSO password or unlock my account? (0.407) |
+| when is salary credited | [HR] What is the notice period required when resigning from the company? | [Payroll] On which date is monthly employee compensation deposited? (0.608) |
+| work from home rules | [IT] How do I connect to the corporate VPN from a home network? | [HR] What is the hybrid remote work policy for working remotely? (0.411) |
+
+**Why Semantic Search Wins (2 Queries):**
+1. **`when is salary credited`:** Keyword search finds no literal match for "salary" or "credited" and matches an unrelated HR resignation FAQ on common stop words, whereas embeddings map "salary credited" to "monthly employee compensation deposited" in Payroll (`0.608`).
+2. **`I cannot log in`:** Keyword search falls back to a 1-word overlap (`"I"`) on an HR leave FAQ, whereas semantic search connects login access trouble to resetting an SSO password or unlocking an account in IT (`0.407`).
+
+---
+
+## Task 3: Tokens, Cost, Temperature & Hallucination
+
+### 1. Token Count & Words per Token (`cl100k_base`)
+| Text | Words | Tokens | Words/Token |
+| :--- | :---: | :---: | :---: |
+| 1. Short Support Ticket | 12 | 14 | 0.86 |
+| 2. Technical Error Log | 11 | 22 | 0.50 |
+| 3. HR Leave Policy | 21 | 26 | 0.81 |
+| 4. Contract Clause | 26 | 31 | 0.84 |
+
+### 2. Monthly Cost Estimate (300 chats/day, 30 days)
+| Metric | Value |
+| :--- | :--- |
+| Volume | 300 chats/day × 30 days = 9,000 chats/month |
+| Input Tokens | 10,800,000 tokens (1,200/chat) @ $0.15 / 1M = $1.62 |
+| Output Tokens | 2,700,000 tokens (300/chat) @ $0.60 / 1M = $1.62 |
+| **Total Monthly Cost** | **$3.24 / month** |
+
+### 3. Temperature `0` vs. `1.0` (5 Runs Each)
+| Setting | Run 1–5 Variation | Observation |
+| :--- | :--- | :--- |
+| `temperature = 0` | Identical across all 5 runs | Deterministic output suited for repeatable extraction and classification. |
+| `temperature = 1.0` | 5 distinct phrasings across runs | Higher lexical diversity; useful for drafting, riskier for strict facts. |
+
+### 4. Hallucination Test (Made-Up Fact)
+| Prompt Condition | Behavior | Risk Level |
+| :--- | :--- | :--- |
+| Without `"say I don't know if unsure"` | Fabricates specific stipend amounts ($12,500) and leave rules for a fictional policy | High |
+| With `"say I don't know if unsure"` | Abstains (`"I don't know..."`) because no supporting record exists | Low |
+
+---
+
+## Task 4: Solution Decision Framework & Contract Q&A Proposal
+Full details in [`task4_decision_and_proposal.md`](task4_decision_and_proposal.md):
+- **No AI (Deterministic Rules/SQL):** GST invoice calculation, employee leave balance lookup.
+- **ML + Mandatory Human Review:** Resume ranking for hiring decisions (bias & compliance guardrail).
+- **RAG + LLM with Citations & Legal Review:** 60-page contract Q&A assistant (`>= 90%` grounded citation accuracy, strict abstention when clauses are missing).
+- **Time-Series Forecasting + Human Override:** Next month's sales forecasting.

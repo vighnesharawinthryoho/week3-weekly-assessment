@@ -49,9 +49,9 @@ raw_data = [
     ("Change notification preferences for my user profile", "account"),
     ("Requesting permanent deletion of my personal account", "Account"),
 
-    (None, "Billing"),
-    ("System throws null pointer exception on save", None),
     (None, None),
+    (None, None),
+    ("System throws null pointer exception on save", None),
 
     ("I was charged twice for my subscription this month", "Billing"),
     ("App crashes immediately on startup after update", "Technical"),
